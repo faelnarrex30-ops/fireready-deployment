@@ -13,7 +13,7 @@ FireReady is a **working local web application prototype** for sharing **buildin
 
 ## First-time setup on Windows
 
-Open a terminal **inside the `source` folder**, where `app.py`, `schema.sql`, and `requirements.txt` are located. If you are in the folder containing `source`, run `cd source` first.
+Open a terminal **inside the project folder** (the folder that contains `app.py`, `schema.sql`, and `requirements.txt`).
 
 ```powershell
 py -m venv .venv
@@ -49,13 +49,25 @@ Check that Python is installed. If `python --version` works, use `python -m venv
 
 ## Automated tests
 
-From the `source` directory:
+From the project folder:
 
 ```powershell
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
 **Latest recorded fresh-installation check (November 26, 2026):** 5 tests passed, 0 failed, 1 warning (library deprecation), in 1.75 seconds. This validates only the included automated cases; the separate manual tests and their screenshots are recorded in the research evidence folder. Results from test/developer quiz attempts **must not** be described as survey or user-evaluation results.
+
+## Class demonstration deployment
+
+The separate Render class demo was recorded at https://fireready-class-demo.onrender.com/ on November 26, 2026. The class URL is not guaranteed to remain awake, online, or to preserve SQLite records across restarts. Create accounts and set environment variables separately on the deployed server; local admin accounts do not automatically synchronize with it.
+
+The deployment uses `render.yaml` (Render Blueprint), `bootstrap_admin.py` and `.python-version`. On start, `bootstrap_admin.py` initializes the database and creates the first administrator from the `FIREREADY_ADMIN_USERNAME` and `FIREREADY_ADMIN_PASSWORD` environment variables. The password is entered privately in the Render dashboard (`sync: false`) and is never stored in this repository; Render generates `FIREREADY_SESSION_SECRET`.
+
+The five bundled automated tests include a **synthetic database fixture** marked verified for testing the successful JSON and QR PNG responses. That synthetic test is not real owner permission or an authorized boarding-house safety guide. The actual owner-approved publication workflow has not been tested end to end.
+
+### Administrator account limitations
+
+There is no public sign-up page. The system operator can create additional administrator accounts with `python app.py create-admin --username newadmin` on the intended server (and must set a private password). All accounts currently have the same administrator role and access to all managed sites; the code does not enforce boarding-house ownership isolation. Do not treat the demo as a multi-owner production service.
 
 ## Public and administrator endpoints
 
@@ -80,7 +92,7 @@ The bundled `FireReady_API_Postman_Collection.json` provides sample API calls.
 
 ## Database and environment settings
 
-- Default SQLite file: `source/fireready.sqlite3`; override with `FIREREADY_DB`.
+- Default SQLite file: `fireready.sqlite3` in the project folder; override with `FIREREADY_DB`.
 - Production session secret: set `FIREREADY_SESSION_SECRET` to a random, high-entropy value.
 - `FIREREADY_PRODUCTION=1` enables secure-cookie mode and requires the session secret. It is not, by itself, a complete production deployment configuration.
 - For real external hosting, use HTTPS, a trusted reverse proxy, appropriate secret management, backup and access controls. **Do not simply expose the development server or the demo SQLite database to the public internet.**
@@ -104,17 +116,19 @@ References:
 - Store signed consent forms and identifiable raw data separately in access-restricted storage, not in public source code or shared demonstration media.
 - Only publish real building-specific information after checking it with authorized sources and recording permission. A checked box is not BFP certification.
 - General quiz statistics and developer test data are **not** evidence that actual student preparedness improved.
-- State any pending interviews, system evaluation, owner permissions, and integrated feature tests accurately in the mini-thesis.
 
 ## Project structure
 
 ```text
-source/
+fireready-deployment/
 ├── app.py
 ├── schema.sql
 ├── requirements.txt
+├── bootstrap_admin.py
+├── render.yaml
+├── .python-version
 ├── README.md
-├── USER_MANUAL_DRAFT.md
+├── USER_MANUAL.md
 ├── FireReady_API_Postman_Collection.json
 ├── .gitignore
 ├── static/
@@ -132,10 +146,10 @@ source/
     └── test_app.py
 ```
 
-When sharing source code, exclude `.venv/`, `__pycache__/`, `.pytest_cache/`, `fireready.sqlite3`, `.env` files, passwords, session secrets, and personally identifiable research information. Keep the revised mini-thesis, research instruments, system diagrams, and testing evidence as separately organized submission documents.
+When sharing source code, exclude `.venv/`, `__pycache__/`, `.pytest_cache/`, `fireready.sqlite3`, `.env` files, passwords, session secrets, and personally identifiable research information.
 
 ## Known limitations
 
-FireReady is a **functional local research prototype, not a finished production service**. At the time of this README update, the latest fresh installation successfully ran core local workflows and passed five automated tests. The **full authorized publication flow**, QR for an actual approved guide, and map/audio inside such a guide have not been confirmed end to end. External deployment, formal security review, full accessibility testing, and final real-user evaluation may still be pending. The project also lacks several production features, including persistent shared rate limiting, multi-factor authentication, backup/migration automation, and a full approval-audit workflow.
+FireReady is a **functional local research prototype, not a finished production service**. At the time of this README update, the latest fresh installation successfully ran core local workflows and passed five automated tests. The **full authorized publication flow**, QR for an actual approved guide, and map/audio inside such a guide have not been confirmed end to end. The public class demonstration has been recorded, but production hosting, formal security review, full accessibility testing, and final real-user evaluation remain outside the tested scope. The project also lacks several production features, including persistent shared rate limiting, multi-factor authentication, backup/migration automation, and a full approval-audit workflow.
 
-For research reporting, differentiate system test results, the student needs survey, caretaker interviews, and user usability evaluation; never replace missing data with assumptions.
+For step-by-step use of the system, see [USER_MANUAL.md](USER_MANUAL.md).
