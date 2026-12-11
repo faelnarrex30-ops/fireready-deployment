@@ -1,0 +1,651 @@
+
+{% extends 'base.html' %}
+
+{% block head %}
+
+<link
+  rel="stylesheet"
+  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+>
+
+{% endblock %}
+
+
+{% block content %}
+
+<section class="section">
+
+  <div class="section-head">
+    <div>
+      <span class="eyebrow">FIRE READY SAFETY TOOL</span>
+      <h1>Incident-Based Safe Area Finder</h1>
+      <p class="hint">
+        Search for designated safety locations according
+        to the type of incident.
+      </p>
+    </div>
+  </div>
+
+
+  <div class="panel safety-search-panel">
+
+    <h2>1. Select Incident Type</h2>
+
+    <label for="incidentType">
+      Choose the type of incident
+    </label>
+
+    <select id="incidentType" required>
+
+      <option value="">Select an incident</option>
+
+      <option value="fire">Fire Incident</option>
+
+      <option value="flood">Flood Incident</option>
+
+      <option value="chaos">
+        Chaos / Public Disturbance
+      </option>
+
+    </select>
+
+
+    <h2>2. Enter Your Current Address</h2>
+
+    <label for="currentAddress">
+      Current address
+    </label>
+
+    <input
+      type="text"
+      id="currentAddress"
+      placeholder="Enter street, barangay, city..."
+      autocomplete="street-address"
+      required
+    >
+
+    <p class="hint">
+      Example: Ampayon, Butuan City, Philippines
+    </p>
+
+    <button
+      type="button"
+      class="btn"
+      id="searchSafeAreas"
+    >
+      Search Safe Areas
+    </button>
+    <div id="routeInstructions" class="safe-location-card"></div>
+
+    <p
+      id="searchMessage"
+      class="hint"
+      role="status"
+      aria-live="polite"
+    ></p>
+
+  </div>
+
+
+  <div class="panel map-result-panel">
+
+    <h2>3. Designated Safe Locations Map</h2>
+
+    <p class="hint">
+      Your searched location and verified designated
+      safe locations will appear here.
+    </p>
+
+    <div
+      id="safetyMap"
+      role="region"
+      aria-label="Map showing searched address and designated safe locations"
+    ></div>
+
+    <h3>Map Legend</h3>
+
+    <p class="hint">
+      🔵 Your searched location
+    </p>
+
+    <p class="hint">
+      🟢 Verified designated safe locations
+    </p>
+    <button
+    type="button"
+    class="btn"
+    id="leadTheWay"
+    style="display:none; margin:15px 0;"
+>
+    🧭 LEAD THE WAY TO NEAREST SAFE AREA
+</button>
+    <div id="safeLocationResults"></div>
+
+  </div>
+
+  <div class="alert danger">
+    <b>Important safety reminder:</b>
+    The map is an educational information tool.
+    It does not guarantee that a location or route is safe
+    during an active emergency.
+
+    Follow official evacuation instructions and
+    the directions of authorized emergency responders.
+  </div>
+
+</section>
+
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+
+(function () {
+
+  const incident = document.getElementById("incidentType");
+
+  const address = document.getElementById("currentAddress");
+
+  const button = document.getElementById("searchSafeAreas");
+
+  const message = document.getElementById("searchMessage");
+
+  const results = document.getElementById("safeLocationResults");
+
+  let map = null;
+
+  let markers = [];
+  let routeLayer = null;
+let currentPosition = null;
+let safeLocations = [];
+
+const leadButton = document.getElementById("leadTheWay");
+
+
+  function initializeMap(lat, lng) {
+
+    if (!map) {
+
+      map = L.map("safetyMap").setView([lat, lng], 14);
+
+      L.tileLayer(
+        "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+        {
+          maxZoom: 19,
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+        }
+      ).addTo(map);
+
+    } else {
+
+      map.setView([lat, lng], 14);
+
+    }
+
+    markers.forEach(marker => map.removeLayer(marker));
+
+    markers = [];
+    if (routeLayer) {
+    map.removeLayer(routeLayer);
+    routeLayer = null;
+}
+
+document.getElementById("routeInstructions").replaceChildren();
+
+    return map;
+
+  }
+  async function drawSafeRoute(startLat, startLng, endLat, endLng) {
+
+    const routeURL =
+        `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${endLng},${endLat}?overview=full&geometries=geojson&steps=true`;
+
+    const response = await fetch(routeURL);
+
+    if (!response.ok) {
+        throw new Error("Unable to calculate the route.");
+    }
+
+    const data = await response.json();
+
+    if (data.code !== "Ok" || !data.routes.length) {
+        throw new Error("No driving route was found.");
+    }
+
+    const route = data.routes[0];
+
+    // Remove the previous route
+    if (routeLayer) {
+        map.removeLayer(routeLayer);
+    }
+
+    // Draw the new route
+    routeLayer = L.geoJSON(route.geometry, {
+        style: {
+            color: "#176fce",
+            weight: 6,
+            opacity: 0.85
+        }
+    }).addTo(map);
+
+    // Automatically show the entire route
+    map.flyToBounds(routeLayer.getBounds(), {
+        padding: [60, 60],
+        maxZoom: 16,
+        duration: 1.5
+    });
+
+    // Display distance and estimated travel time
+    const distance = (route.distance / 1000).toFixed(2);
+    const duration = Math.ceil(route.duration / 60);
+
+    const instructions = document.getElementById("routeInstructions");
+
+    instructions.replaceChildren();
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Your Route to the Safe Area";
+
+    const summary = document.createElement("p");
+    summary.textContent =
+        `Distance: ${distance} km | Estimated driving time: ${duration} minutes`;
+
+    instructions.append(heading, summary);
+
+    const list = document.createElement("ol");
+
+    route.legs[0].steps.forEach(step => {
+
+        if (!step.maneuver || !step.maneuver.type) return;
+
+        const item = document.createElement("li");
+
+        const instruction = step.maneuver.type.replaceAll("_", " ");
+
+        const modifier = step.maneuver.modifier
+            ? " " + step.maneuver.modifier
+            : "";
+
+        item.textContent =
+            instruction + modifier +
+            (step.name ? " onto " + step.name : "");
+
+        list.appendChild(item);
+
+    });
+
+    instructions.appendChild(list);
+
+    const reminder = document.createElement("p");
+    reminder.className = "hint";
+    reminder.textContent =
+        "Follow official emergency instructions. This route is for educational guidance only.";
+
+    instructions.appendChild(reminder);
+}
+
+  button.addEventListener("click", async function () {
+
+    const incidentType = incident.value;
+
+    const userAddress = address.value.trim();
+
+    if (!incidentType) {
+
+      message.textContent = "Please select an incident type.";
+
+      incident.focus();
+
+      return;
+
+    }
+
+    if (!userAddress) {
+
+      message.textContent = "Please enter your current address.";
+
+      address.focus();
+
+      return;
+
+    }
+
+
+    button.disabled = true;
+
+    message.textContent = "Searching for your address...";
+
+    results.replaceChildren();
+
+
+    try {
+
+      // GEOCODE THE USER'S ADDRESS
+
+      const geocodeURL =
+        "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ph&q="
+        + encodeURIComponent(userAddress);
+
+      const geoResponse = await fetch(geocodeURL);
+
+      if (!geoResponse.ok) {
+        throw new Error("Address search service is unavailable.");
+      }
+
+      const geoData = await geoResponse.json();
+
+      if (!geoData.length) {
+
+        throw new Error(
+          "Address not found. Please enter a more complete address."
+        );
+
+      }
+
+
+      const userLat = Number(geoData[0].lat);
+
+      const userLng = Number(geoData[0].lon);
+      currentPosition = {
+    lat: userLat,
+    lng: userLng
+};
+
+      initializeMap(userLat, userLng);
+
+
+      // MARK USER'S SEARCHED LOCATION
+
+      const userMarker = L.circleMarker(
+        [userLat, userLng],
+        {
+          radius: 9,
+          color: "#176fce",
+          fillColor: "#176fce",
+          fillOpacity: 1
+        }
+      ).addTo(map);
+
+      userMarker.bindPopup(
+    "Your Current Location: " + geoData[0].display_name
+);
+
+userMarker.bindTooltip("YOUR LOCATION", {
+    permanent: true,
+    direction: "top",
+    className: "user-map-label"
+});
+
+markers.push(userMarker);
+
+
+      // RETRIEVE VERIFIED SAFE LOCATIONS
+
+      message.textContent = "Finding verified designated locations...";
+
+      const apiResponse = await fetch(
+        "/api/safe-locations?incident_type="
+        + encodeURIComponent(incidentType)
+      );
+
+      if (!apiResponse.ok) {
+
+        throw new Error("Unable to retrieve safe locations.");
+
+      }
+
+      const data = await apiResponse.json();
+      safeLocations = [];
+
+      const bounds = L.latLngBounds([[userLat, userLng]]);
+
+
+      if (data.locations.length === 0) {
+
+        message.textContent =
+          "No verified safe locations are currently available for this incident type.";
+
+      } else {
+
+        data.locations.forEach(location => {
+
+          const lat = Number(location.latitude);
+
+          const lng = Number(location.longitude);
+          safeLocations.push({
+    ...location,
+    lat: lat,
+    lng: lng
+});
+
+          if (
+            !Number.isFinite(lat) ||
+            !Number.isFinite(lng) ||
+            lat < -90 || lat > 90 ||
+            lng < -180 || lng > 180
+          ) {
+            return;
+          }
+
+
+          const marker = L.circleMarker(
+            [lat, lng],
+            {
+              radius: 9,
+              color: "#16834b",
+              fillColor: "#28a765",
+              fillOpacity: 0.9
+            }
+          ).addTo(map);
+
+
+          marker.bindPopup(
+            "<b>" + escapeHTML(location.name) + "</b><br>"
+            + escapeHTML(location.address) + "<br>"
+            + escapeHTML(location.description || "")
+            + "<br><small>Verified by: "
+            + escapeHTML(location.verified_by || "Authorized reviewer")
+            + "</small>"
+          );
+          marker.bindTooltip("SAFE AREA", {
+    permanent: true,
+    direction: "top",
+    className: "safe-map-label"
+});
+
+          markers.push(marker);
+
+          bounds.extend([lat, lng]);
+
+
+          const card = document.createElement("div");
+
+          card.className = "safe-location-card";
+
+
+          const title = document.createElement("h3");
+
+          title.textContent = location.name;
+
+
+          const locationAddress = document.createElement("p");
+
+          locationAddress.textContent = location.address;
+
+
+          const description = document.createElement("p");
+
+          description.textContent = location.description || "No additional details.";
+
+
+          const viewButton = document.createElement("button");
+
+          viewButton.type = "button";
+
+          viewButton.className = "small-btn";
+
+          viewButton.textContent = "View on Map";
+
+
+          viewButton.addEventListener("click", function () {
+
+            map.setView([lat, lng], 17);
+
+            marker.openPopup();
+
+          });
+
+
+          card.append(title, locationAddress, description, viewButton);
+
+          results.appendChild(card);
+
+        });
+
+
+        const safeCount = results.children.length;
+
+        message.textContent = safeCount
+          + " verified designated location(s) found.";
+          leadButton.style.display =
+    safeCount > 0 ? "inline-block" : "none";
+
+      }
+
+
+      // AUTOMATIC MAP MOVEMENT
+
+setTimeout(() => {
+
+    map.invalidateSize();
+
+    if (results.children.length > 0) {
+
+        map.flyToBounds(bounds, {
+            padding: [60, 60],
+            maxZoom: 16,
+            duration: 1.5
+        });
+
+    } else {
+
+        map.flyTo(
+            [userLat, userLng],
+            16,
+            { duration: 1.5 }
+        );
+
+    }
+
+}, 300);
+
+
+    } catch (error) {
+
+      message.textContent = error.message;
+
+    } finally {
+
+      button.disabled = false;
+
+    }
+
+  });
+  // LEAD THE WAY TO THE NEAREST VERIFIED SAFE AREA
+
+leadButton.addEventListener("click", async function () {
+
+    if (!currentPosition || safeLocations.length === 0) {
+        message.textContent = "Please search for safe locations first.";
+        return;
+    }
+
+    // Calculate straight-line distance
+    function calculateDistance(lat1, lng1, lat2, lng2) {
+
+        const R = 6371;
+
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLng = (lng2 - lng1) * Math.PI / 180;
+
+        const a =
+            Math.sin(dLat / 2) ** 2 +
+            Math.cos(lat1 * Math.PI / 180) *
+            Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLng / 2) ** 2;
+
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    // Find the nearest verified location
+    const nearest = safeLocations.reduce((closest, location) => {
+
+        const distance = calculateDistance(
+            currentPosition.lat,
+            currentPosition.lng,
+            location.lat,
+            location.lng
+        );
+
+        return !closest || distance < closest.distance
+            ? { location, distance }
+            : closest;
+
+    }, null);
+
+    leadButton.disabled = true;
+    leadButton.textContent = "Calculating your route...";
+
+    try {
+
+        message.textContent =
+            "Preparing directions to " + nearest.location.name + "...";
+
+        await drawSafeRoute(
+            currentPosition.lat,
+            currentPosition.lng,
+            nearest.location.lat,
+            nearest.location.lng
+        );
+
+        message.textContent =
+            "Route prepared to your nearest verified safe location: "
+            + nearest.location.name;
+
+    } catch (error) {
+
+        message.textContent = error.message;
+
+    } finally {
+
+        leadButton.disabled = false;
+        leadButton.textContent = "🧭 LEAD THE WAY TO NEAREST SAFE AREA";
+
+    }
+
+});
+
+
+  function escapeHTML(value) {
+
+    return String(value).replace(/[&<>"']/g, function (char) {
+
+      return {
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+
+      }[char];
+
+    });
+
+  }
+
+})();
+
+</script>
+
+{% endblock %}
