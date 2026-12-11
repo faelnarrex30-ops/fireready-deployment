@@ -124,6 +124,9 @@ def home(request: Request):
         buildings = [dict(x) for x in conn.execute(
             "SELECT id, code, title, verified, version FROM sites WHERE verified=1 ORDER BY id DESC").fetchall()]
     return render(request, "home.html", sites=buildings)
+@app.get("/safety-finder", response_class=HTMLResponse)
+def safety_finder(request: Request):
+    return render(request, "safety_finder.html")
 
 @app.get("/b/{code}", response_class=HTMLResponse)
 def view_site(request: Request, code: str):
@@ -285,6 +288,50 @@ async def save_site(request: Request, site_id: int):
                                     "latitude":latitude,"longitude":longitude,"verified_by":verified_by}),
                         int(publish),now))
     return RedirectResponse(f"/admin/site/{site_id}", status_code=303)
+
+@app.get("/api/safe-locations")
+def get_safe_locations(incident_type: str):
+    """
+    Return only active and verified safe locations
+    matching the selected incident.
+    """
+
+    allowed_incidents = ["fire", "flood", "chaos"]
+
+    incident_type = incident_type.strip().lower()
+
+    if incident_type not in allowed_incidents:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid incident type."
+        )
+
+    with db() as conn:
+        rows = conn.execute(
+            """
+            SELECT
+                id,
+                name,
+                address,
+                description,
+                incident_type,
+                latitude,
+                longitude,
+                verified_by
+            FROM safe_locations
+            WHERE incident_type = ?
+              AND verified = 1
+              AND is_active = 1
+            ORDER BY name ASC
+            """,
+            (incident_type,)
+        ).fetchall()
+
+    return {
+        "incident_type": incident_type,
+        "total": len(rows),
+        "locations": [dict(row) for row in rows]
+    }
 
 @app.get("/health")
 def health(): return {"status": "ok", "version": "0.1.0"}

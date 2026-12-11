@@ -55,8 +55,414 @@
     flex-wrap: wrap;
   }
 
-  .qrrow img {
+   .qrrow img {
     max-width: 100%;
     height: auto;
   }
+
+} /* CLOSE MOBILE LAYOUT */
+
+/* ==================================
+   INCIDENT-BASED SAFE AREA FINDER
+================================== */
+
+.safety-search-panel {
+    max-width: 780px;
+    margin-bottom: 25px;
+}
+
+.safety-search-panel h2,
+.map-result-panel h2 {
+    margin-bottom: 15px;
+}
+
+.safety-search-panel select {
+    display: block;
+    width: 100%;
+    margin-top: 7px;
+    padding: 12px;
+    border: 1px solid #cddbd2;
+    border-radius: 9px;
+    background: white;
+    font: inherit;
+    color: #263d36;
+}
+
+.safety-search-panel select:focus {
+    outline: 2px solid #176f61;
+}
+
+#searchSafeAreas {
+    margin-top: 15px;
+}
+
+#searchSafeAreas:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+.map-result-panel {
+    margin-top: 25px;
+}
+
+#safetyMap {
+    width: 100%;
+    height: 420px;
+    margin: 20px 0;
+    border-radius: 14px;
+    border: 1px solid #dfe6e1;
+    z-index: 1;
+}
+
+.safe-location-card {
+    background: #f6f8f6;
+    border: 1px solid #dfe6e1;
+    border-radius: 12px;
+    padding: 18px;
+    margin-top: 14px;
+}
+
+.safe-location-card h3 {
+    color: #154f46;
+}
+
+.safe-location-card p {
+    font-size: 14px;
+    color: #596c65;
+}
+
+@media (max-width: 680px) {
+
+    #safetyMap {
+        height: 330px;
+    }
+
+    .safety-search-panel,
+    .map-result-panel {
+        padding: 17px;
+    }
+
+/* FireReady Admin Safe Location Management */
+
+.admin-safe-location select,
+.admin-safe-location input,
+.admin-safe-location textarea {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid #cddbd2;
+    border-radius: 9px;
+    background: white;
+    color: #263d36;
+    font: inherit;
+}
+
+details {
+    margin: 12px 0;
+}
+
+details summary {
+    color: #176f61;
+    font-weight: 700;
+    cursor: pointer;
+    padding: 9px 0;
+}
+
+details form {
+    padding: 12px 0;
+}
+
+.safe-location-card {
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 680px) {
+    details form {
+        width: 100%;
+    }
+}
+/* MAP LOCATION LABELS */
+
+.user-map-label {
+    background: #176fce;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 10px;
+    padding: 5px 8px;
+}
+
+.safe-map-label {
+    background: #16834b;
+    color: white;
+    border: none;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 10px;
+    padding: 5px 8px;
+}
+
+.user-map-label::before {
+    border-top-color: #176fce;
+}
+
+.safe-map-label::before {
+    border-top-color: #16834b;
+}
+
+/* =====================================================
+   FIREREADY SAFETY FINDER
+   RESPONSIVE MAP AND LOCATION STYLING
+===================================================== */
+
+/* Main search panel */
+
+.safety-search-panel {
+    width: 100%;
+    max-width: 780px;
+    margin-bottom: 25px;
+    overflow: hidden;
+}
+
+.safety-search-panel h2 {
+    margin-top: 22px;
+    margin-bottom: 12px;
+}
+
+.safety-search-panel h2:first-child {
+    margin-top: 0;
+}
+
+.safety-search-panel select,
+.safety-search-panel input {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    padding: 12px;
+    margin-top: 7px;
+    border: 1px solid #cddbd2;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #263d36;
+    font: inherit;
+}
+
+.safety-search-panel select:focus,
+.safety-search-panel input:focus {
+    outline: 2px solid #176f61;
+    outline-offset: 2px;
+}
+
+/* Search and GPS buttons */
+
+#searchSafeAreas,
+#useMyGPS,
+#leadTheWay {
+    margin-top: 15px;
+    min-height: 44px;
+}
+
+#searchSafeAreas {
+    width: 100%;
+}
+
+#useMyGPS {
+    width: 100%;
+    background: #f8fdf9;
+    color: #285b49;
+}
+
+#searchSafeAreas:disabled,
+#useMyGPS:disabled,
+#leadTheWay:disabled {
+    opacity: 0.6;
+    cursor: wait;
+}
+
+/* Status message */
+
+#searchMessage {
+    margin-top: 14px;
+    overflow-wrap: anywhere;
+}
+
+/* Map result panel */
+
+.map-result-panel {
+    width: 100%;
+    margin-top: 25px;
+    min-width: 0;
+}
+
+.map-result-panel h2 {
+    margin-bottom: 15px;
+}
+
+/* Interactive Leaflet map */
+
+#safetyMap {
+    width: 100%;
+    height: 420px;
+    min-height: 420px;
+    margin: 20px 0;
+    border: 1px solid #dfe6e1;
+    border-radius: 14px;
+    background: #edf1f0;
+    overflow: hidden;
+    z-index: 1;
+}
+
+/* Safe location cards */
+
+#safeLocationResults {
+    display: grid;
+    grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, 230px), 1fr)
+    );
+    gap: 14px;
+    margin-top: 18px;
+}
+
+.safe-location-card {
+    width: 100%;
+    min-width: 0;
+    padding: 18px;
+    margin-top: 14px;
+    border: 1px solid #dfe6e1;
+    border-radius: 12px;
+    background: #f6f8f6;
+    overflow-wrap: anywhere;
+}
+
+.safe-location-card h3 {
+    color: #154f46;
+    margin-top: 0;
+}
+
+.safe-location-card p {
+    font-size: 14px;
+    color: #596c65;
+}
+
+/* Map location labels */
+
+.user-map-label,
+.safe-map-label {
+    border: none;
+    border-radius: 6px;
+    color: #ffffff;
+    font-size: 10px;
+    font-weight: 800;
+    padding: 5px 8px;
+}
+
+.user-map-label {
+    background: #176fce;
+}
+
+.safe-map-label {
+    background: #16834b;
+}
+
+.user-map-label::before {
+    border-top-color: #176fce;
+}
+
+.safe-map-label::before {
+    border-top-color: #16834b;
+}
+
+/* Route instructions */
+
+#routeInstructions {
+    margin-top: 22px;
+    overflow-wrap: anywhere;
+}
+
+#routeInstructions h3 {
+    color: #154f46;
+}
+
+#routeInstructions ol {
+    padding-left: 24px;
+}
+
+#routeInstructions li {
+    margin: 8px 0;
+    color: #49605b;
+    line-height: 1.6;
+}
+
+/* Tablet */
+
+@media (min-width: 681px) and (max-width: 1024px) {
+
+    #safetyMap {
+        height: 380px;
+        min-height: 380px;
+    }
+
+    .safety-search-panel,
+    .map-result-panel {
+        padding: 20px;
+    }
+
+}
+
+/* Mobile */
+
+@media (max-width: 680px) {
+
+    .safety-search-panel,
+    .map-result-panel {
+        width: 100%;
+        padding: 17px;
+    }
+
+    #safetyMap {
+        width: 100%;
+        height: 330px;
+        min-height: 330px;
+        margin: 15px 0;
+    }
+
+    #searchSafeAreas,
+    #useMyGPS,
+    #leadTheWay {
+        width: 100%;
+        max-width: 100%;
+    }
+
+    #safeLocationResults {
+        grid-template-columns: 1fr;
+    }
+
+    .safe-location-card {
+        padding: 15px;
+    }
+
+    #routeInstructions ol {
+        padding-left: 20px;
+    }
+
+}
+
+/* Small mobile screens */
+
+@media (max-width: 380px) {
+
+    #safetyMap {
+        height: 290px;
+        min-height: 290px;
+    }
+
+    .safety-search-panel,
+    .map-result-panel {
+        padding: 14px;
+    }
+
+}
+
+
 }

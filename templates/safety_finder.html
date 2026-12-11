@@ -2,14 +2,9 @@
 {% extends 'base.html' %}
 
 {% block head %}
-
-<link
-  rel="stylesheet"
-  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
->
-
+<link rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 {% endblock %}
-
 
 {% block content %}
 
@@ -26,7 +21,6 @@
     </div>
   </div>
 
-
   <div class="panel safety-search-panel">
 
     <h2>1. Select Incident Type</h2>
@@ -36,25 +30,15 @@
     </label>
 
     <select id="incidentType" required>
-
       <option value="">Select an incident</option>
-
       <option value="fire">Fire Incident</option>
-
       <option value="flood">Flood Incident</option>
-
-      <option value="chaos">
-        Chaos / Public Disturbance
-      </option>
-
+      <option value="chaos">Chaos / Public Disturbance</option>
     </select>
-
 
     <h2>2. Enter Your Current Address</h2>
 
-    <label for="currentAddress">
-      Current address
-    </label>
+    <label for="currentAddress">Current address</label>
 
     <input
       type="text"
@@ -70,12 +54,20 @@
 
     <button
       type="button"
+      class="small-btn gps-button"
+      id="useMyGPS"
+      style="margin-top:8px;"
+    >
+      Use My Current GPS Location
+    </button>
+
+    <button
+      type="button"
       class="btn"
       id="searchSafeAreas"
     >
       Search Safe Areas
     </button>
-    <div id="routeInstructions" class="safe-location-card"></div>
 
     <p
       id="searchMessage"
@@ -85,7 +77,6 @@
     ></p>
 
   </div>
-
 
   <div class="panel map-result-panel">
 
@@ -104,22 +95,21 @@
 
     <h3>Map Legend</h3>
 
-    <p class="hint">
-      🔵 Your searched location
-    </p>
+    <p class="hint">🔵 Your searched location</p>
+    <p class="hint">🟢 Verified designated safe locations</p>
 
-    <p class="hint">
-      🟢 Verified designated safe locations
-    </p>
     <button
-    type="button"
-    class="btn"
-    id="leadTheWay"
-    style="display:none; margin:15px 0;"
->
-    🧭 LEAD THE WAY TO NEAREST SAFE AREA
-</button>
+      type="button"
+      class="btn"
+      id="leadTheWay"
+      style="display:none; margin:15px 0;"
+    >
+      🧭 LEAD THE WAY TO NEAREST SAFE AREA
+    </button>
+
     <div id="safeLocationResults"></div>
+
+    <div id="routeInstructions" class="safe-location-card"></div>
 
   </div>
 
@@ -135,32 +125,95 @@
 
 </section>
 
-
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
 <script>
-
 (function () {
 
   const incident = document.getElementById("incidentType");
-
   const address = document.getElementById("currentAddress");
-
   const button = document.getElementById("searchSafeAreas");
-
   const message = document.getElementById("searchMessage");
-
   const results = document.getElementById("safeLocationResults");
+  const gpsButton = document.getElementById("useMyGPS");
+  const leadButton = document.getElementById("leadTheWay");
 
   let map = null;
-
   let markers = [];
   let routeLayer = null;
-let currentPosition = null;
-let safeLocations = [];
+  let currentPosition = null;
+  let safeLocations = [];
 
-const leadButton = document.getElementById("leadTheWay");
+  // ==================================================
+  // GPS LOCATION
+  // ==================================================
 
+  gpsButton.addEventListener("click", function () {
+
+    if (!navigator.geolocation) {
+      message.textContent =
+        "GPS is not supported. Please enter your address.";
+      return;
+    }
+
+    gpsButton.disabled = true;
+    message.textContent = "Requesting your device location...";
+
+    navigator.geolocation.getCurrentPosition(
+      async function (position) {
+
+        try {
+
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+
+          currentPosition = { lat, lng };
+
+          address.value = lat.toFixed(6) + ", " + lng.toFixed(6);
+
+          // Search using the GPS coordinates directly.
+          await searchLocations(lat, lng, "Your GPS location");
+
+        } catch (error) {
+
+          message.textContent =
+            error.message || "Unable to use GPS location.";
+
+        } finally {
+
+          gpsButton.disabled = false;
+
+        }
+
+      },
+
+      function (error) {
+
+        const messages = {
+          1: "Location permission denied. Allow GPS access or enter your address.",
+          2: "Your device location is unavailable.",
+          3: "GPS request timed out. Please try again."
+        };
+
+        message.textContent =
+          messages[error.code] || "Unable to get your GPS location.";
+
+        gpsButton.disabled = false;
+
+      },
+
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 30000
+      }
+    );
+
+  });
+
+  // ==================================================
+  // MAP INITIALIZATION
+  // ==================================================
 
   function initializeMap(lat, lng) {
 
@@ -184,144 +237,45 @@ const leadButton = document.getElementById("leadTheWay");
     }
 
     markers.forEach(marker => map.removeLayer(marker));
-
     markers = [];
-    if (routeLayer) {
-    map.removeLayer(routeLayer);
-    routeLayer = null;
-}
 
-document.getElementById("routeInstructions").replaceChildren();
+    if (routeLayer) {
+      map.removeLayer(routeLayer);
+      routeLayer = null;
+    }
+
+    document.getElementById("routeInstructions").replaceChildren();
 
     return map;
-
   }
-  async function drawSafeRoute(startLat, startLng, endLat, endLng) {
 
-    const routeURL =
-        `https://router.project-osrm.org/route/v1/driving/${startLng},${startLat};${endLng},${endLat}?overview=full&geometries=geojson&steps=true`;
-
-    const response = await fetch(routeURL);
-
-    if (!response.ok) {
-        throw new Error("Unable to calculate the route.");
-    }
-
-    const data = await response.json();
-
-    if (data.code !== "Ok" || !data.routes.length) {
-        throw new Error("No driving route was found.");
-    }
-
-    const route = data.routes[0];
-
-    // Remove the previous route
-    if (routeLayer) {
-        map.removeLayer(routeLayer);
-    }
-
-    // Draw the new route
-    routeLayer = L.geoJSON(route.geometry, {
-        style: {
-            color: "#176fce",
-            weight: 6,
-            opacity: 0.85
-        }
-    }).addTo(map);
-
-    // Automatically show the entire route
-    map.flyToBounds(routeLayer.getBounds(), {
-        padding: [60, 60],
-        maxZoom: 16,
-        duration: 1.5
-    });
-
-    // Display distance and estimated travel time
-    const distance = (route.distance / 1000).toFixed(2);
-    const duration = Math.ceil(route.duration / 60);
-
-    const instructions = document.getElementById("routeInstructions");
-
-    instructions.replaceChildren();
-
-    const heading = document.createElement("h3");
-    heading.textContent = "Your Route to the Safe Area";
-
-    const summary = document.createElement("p");
-    summary.textContent =
-        `Distance: ${distance} km | Estimated driving time: ${duration} minutes`;
-
-    instructions.append(heading, summary);
-
-    const list = document.createElement("ol");
-
-    route.legs[0].steps.forEach(step => {
-
-        if (!step.maneuver || !step.maneuver.type) return;
-
-        const item = document.createElement("li");
-
-        const instruction = step.maneuver.type.replaceAll("_", " ");
-
-        const modifier = step.maneuver.modifier
-            ? " " + step.maneuver.modifier
-            : "";
-
-        item.textContent =
-            instruction + modifier +
-            (step.name ? " onto " + step.name : "");
-
-        list.appendChild(item);
-
-    });
-
-    instructions.appendChild(list);
-
-    const reminder = document.createElement("p");
-    reminder.className = "hint";
-    reminder.textContent =
-        "Follow official emergency instructions. This route is for educational guidance only.";
-
-    instructions.appendChild(reminder);
-}
+  // ==================================================
+  // ADDRESS SEARCH
+  // ==================================================
 
   button.addEventListener("click", async function () {
 
     const incidentType = incident.value;
-
     const userAddress = address.value.trim();
 
     if (!incidentType) {
-
       message.textContent = "Please select an incident type.";
-
       incident.focus();
-
       return;
-
     }
 
     if (!userAddress) {
-
       message.textContent = "Please enter your current address.";
-
       address.focus();
-
       return;
-
     }
 
-
     button.disabled = true;
-
     message.textContent = "Searching for your address...";
-
     results.replaceChildren();
-
+    leadButton.style.display = "none";
 
     try {
-
-      // GEOCODE THE USER'S ADDRESS
 
       const geocodeURL =
         "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ph&q="
@@ -336,210 +290,19 @@ document.getElementById("routeInstructions").replaceChildren();
       const geoData = await geoResponse.json();
 
       if (!geoData.length) {
-
         throw new Error(
           "Address not found. Please enter a more complete address."
         );
-
       }
-
 
       const userLat = Number(geoData[0].lat);
-
       const userLng = Number(geoData[0].lon);
-      currentPosition = {
-    lat: userLat,
-    lng: userLng
-};
 
-      initializeMap(userLat, userLng);
-
-
-      // MARK USER'S SEARCHED LOCATION
-
-      const userMarker = L.circleMarker(
-        [userLat, userLng],
-        {
-          radius: 9,
-          color: "#176fce",
-          fillColor: "#176fce",
-          fillOpacity: 1
-        }
-      ).addTo(map);
-
-      userMarker.bindPopup(
-    "Your Current Location: " + geoData[0].display_name
-);
-
-userMarker.bindTooltip("YOUR LOCATION", {
-    permanent: true,
-    direction: "top",
-    className: "user-map-label"
-});
-
-markers.push(userMarker);
-
-
-      // RETRIEVE VERIFIED SAFE LOCATIONS
-
-      message.textContent = "Finding verified designated locations...";
-
-      const apiResponse = await fetch(
-        "/api/safe-locations?incident_type="
-        + encodeURIComponent(incidentType)
+      await searchLocations(
+        userLat,
+        userLng,
+        geoData[0].display_name
       );
-
-      if (!apiResponse.ok) {
-
-        throw new Error("Unable to retrieve safe locations.");
-
-      }
-
-      const data = await apiResponse.json();
-      safeLocations = [];
-
-      const bounds = L.latLngBounds([[userLat, userLng]]);
-
-
-      if (data.locations.length === 0) {
-
-        message.textContent =
-          "No verified safe locations are currently available for this incident type.";
-
-      } else {
-
-        data.locations.forEach(location => {
-
-          const lat = Number(location.latitude);
-
-          const lng = Number(location.longitude);
-          safeLocations.push({
-    ...location,
-    lat: lat,
-    lng: lng
-});
-
-          if (
-            !Number.isFinite(lat) ||
-            !Number.isFinite(lng) ||
-            lat < -90 || lat > 90 ||
-            lng < -180 || lng > 180
-          ) {
-            return;
-          }
-
-
-          const marker = L.circleMarker(
-            [lat, lng],
-            {
-              radius: 9,
-              color: "#16834b",
-              fillColor: "#28a765",
-              fillOpacity: 0.9
-            }
-          ).addTo(map);
-
-
-          marker.bindPopup(
-            "<b>" + escapeHTML(location.name) + "</b><br>"
-            + escapeHTML(location.address) + "<br>"
-            + escapeHTML(location.description || "")
-            + "<br><small>Verified by: "
-            + escapeHTML(location.verified_by || "Authorized reviewer")
-            + "</small>"
-          );
-          marker.bindTooltip("SAFE AREA", {
-    permanent: true,
-    direction: "top",
-    className: "safe-map-label"
-});
-
-          markers.push(marker);
-
-          bounds.extend([lat, lng]);
-
-
-          const card = document.createElement("div");
-
-          card.className = "safe-location-card";
-
-
-          const title = document.createElement("h3");
-
-          title.textContent = location.name;
-
-
-          const locationAddress = document.createElement("p");
-
-          locationAddress.textContent = location.address;
-
-
-          const description = document.createElement("p");
-
-          description.textContent = location.description || "No additional details.";
-
-
-          const viewButton = document.createElement("button");
-
-          viewButton.type = "button";
-
-          viewButton.className = "small-btn";
-
-          viewButton.textContent = "View on Map";
-
-
-          viewButton.addEventListener("click", function () {
-
-            map.setView([lat, lng], 17);
-
-            marker.openPopup();
-
-          });
-
-
-          card.append(title, locationAddress, description, viewButton);
-
-          results.appendChild(card);
-
-        });
-
-
-        const safeCount = results.children.length;
-
-        message.textContent = safeCount
-          + " verified designated location(s) found.";
-          leadButton.style.display =
-    safeCount > 0 ? "inline-block" : "none";
-
-      }
-
-
-      // AUTOMATIC MAP MOVEMENT
-
-setTimeout(() => {
-
-    map.invalidateSize();
-
-    if (results.children.length > 0) {
-
-        map.flyToBounds(bounds, {
-            padding: [60, 60],
-            maxZoom: 16,
-            duration: 1.5
-        });
-
-    } else {
-
-        map.flyTo(
-            [userLat, userLng],
-            16,
-            { duration: 1.5 }
-        );
-
-    }
-
-}, 300);
-
 
     } catch (error) {
 
@@ -552,99 +315,423 @@ setTimeout(() => {
     }
 
   });
-  // LEAD THE WAY TO THE NEAREST VERIFIED SAFE AREA
 
-leadButton.addEventListener("click", async function () {
+  // ==================================================
+  // SEARCH AND DISPLAY LOCATIONS
+  // ==================================================
+
+  async function searchLocations(userLat, userLng, userLabel) {
+
+    currentPosition = {
+      lat: userLat,
+      lng: userLng
+    };
+
+    initializeMap(userLat, userLng);
+
+    const userMarker = L.circleMarker(
+      [userLat, userLng],
+      {
+        radius: 9,
+        color: "#176fce",
+        fillColor: "#176fce",
+        fillOpacity: 1
+      }
+    ).addTo(map);
+
+    userMarker.bindPopup(
+      "Your Current Location: " + escapeHTML(userLabel)
+    );
+
+    userMarker.bindTooltip("YOUR LOCATION", {
+      permanent: true,
+      direction: "top",
+      className: "user-map-label"
+    });
+
+    markers.push(userMarker);
+
+    message.textContent =
+      "Finding verified designated locations...";
+
+    const apiResponse = await fetch(
+      "/api/safe-locations?incident_type="
+      + encodeURIComponent(incident.value)
+    );
+
+    if (!apiResponse.ok) {
+      throw new Error("Unable to retrieve safe locations.");
+    }
+
+    const data = await apiResponse.json();
+
+    safeLocations = [];
+
+    const bounds = L.latLngBounds([[userLat, userLng]]);
+
+    if (!data.locations || data.locations.length === 0) {
+
+      message.textContent =
+        "No verified safe locations are currently available for this incident type.";
+
+      leadButton.style.display = "none";
+
+    } else {
+
+      data.locations.forEach(location => {
+
+        const lat = Number(location.latitude);
+        const lng = Number(location.longitude);
+
+        if (
+          !Number.isFinite(lat) ||
+          !Number.isFinite(lng) ||
+          lat < -90 || lat > 90 ||
+          lng < -180 || lng > 180
+        ) {
+          return;
+        }
+
+        safeLocations.push({
+          ...location,
+          lat: lat,
+          lng: lng
+        });
+
+        const marker = L.circleMarker(
+          [lat, lng],
+          {
+            radius: 9,
+            color: "#16834b",
+            fillColor: "#28a765",
+            fillOpacity: 0.9
+          }
+        ).addTo(map);
+
+        marker.bindPopup(
+          "<b>" + escapeHTML(location.name) + "</b><br>"
+          + escapeHTML(location.address) + "<br>"
+          + escapeHTML(location.description || "")
+          + "<br><small>Verified by: "
+          + escapeHTML(location.verified_by || "Authorized reviewer")
+          + "</small>"
+        );
+
+        marker.bindTooltip("SAFE AREA", {
+          permanent: true,
+          direction: "top",
+          className: "safe-map-label"
+        });
+
+        markers.push(marker);
+        bounds.extend([lat, lng]);
+
+        const card = document.createElement("div");
+        card.className = "safe-location-card";
+
+        const title = document.createElement("h3");
+        title.textContent = location.name;
+
+        const locationAddress = document.createElement("p");
+        locationAddress.textContent = location.address;
+
+        const description = document.createElement("p");
+        description.textContent =
+          location.description || "No additional details.";
+
+        const viewButton = document.createElement("button");
+        viewButton.type = "button";
+        viewButton.className = "small-btn";
+        viewButton.textContent = "View on Map";
+
+        viewButton.addEventListener("click", function () {
+          map.setView([lat, lng], 17);
+          marker.openPopup();
+        });
+
+        card.append(
+          title,
+          locationAddress,
+          description,
+          viewButton
+        );
+
+        results.appendChild(card);
+
+      });
+
+      message.textContent =
+        results.children.length
+        + " verified designated location(s) found.";
+
+      leadButton.style.display =
+        safeLocations.length > 0 ? "inline-block" : "none";
+
+    }
+
+    setTimeout(() => {
+
+      map.invalidateSize();
+
+      if (results.children.length > 0) {
+
+        map.flyToBounds(bounds, {
+          padding: [60, 60],
+          maxZoom: 16,
+          duration: 1.5
+        });
+
+      } else {
+
+        map.flyTo(
+          [userLat, userLng],
+          16,
+          { duration: 1.5 }
+        );
+
+      }
+
+    }, 300);
+
+  }
+
+  // ==================================================
+  // FIND NEAREST DESIGNATED LOCATION
+  // ==================================================
+
+  function getDistance(lat1, lng1, lat2, lng2) {
+
+    const R = 6371;
+
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1 * Math.PI / 180) *
+      Math.cos(lat2 * Math.PI / 180) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+
+    return R * 2 * Math.atan2(
+      Math.sqrt(a),
+      Math.sqrt(1 - a)
+    );
+  }
+
+  // ==================================================
+  // LEAD THE WAY BUTTON
+  // ==================================================
+
+  leadButton.addEventListener("click", async function () {
 
     if (!currentPosition || safeLocations.length === 0) {
-        message.textContent = "Please search for safe locations first.";
-        return;
+      message.textContent =
+        "Search for verified safe locations first.";
+      return;
     }
 
-    // Calculate straight-line distance
-    function calculateDistance(lat1, lng1, lat2, lng2) {
+    leadButton.disabled = true;
+    message.textContent = "Finding the nearest designated location...";
 
-        const R = 6371;
+    try {
 
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLng = (lng2 - lng1) * Math.PI / 180;
-
-        const a =
-            Math.sin(dLat / 2) ** 2 +
-            Math.cos(lat1 * Math.PI / 180) *
-            Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLng / 2) ** 2;
-
-        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    // Find the nearest verified location
-    const nearest = safeLocations.reduce((closest, location) => {
-
-        const distance = calculateDistance(
+      // Calculate approximate straight-line distance.
+      const nearest = safeLocations
+        .map(location => ({
+          ...location,
+          distance: getDistance(
             currentPosition.lat,
             currentPosition.lng,
             location.lat,
             location.lng
-        );
+          )
+        }))
+        .sort((a, b) => a.distance - b.distance)[0];
 
-        return !closest || distance < closest.distance
-            ? { location, distance }
-            : closest;
+      if (!nearest) {
+        throw new Error("No valid designated location found.");
+      }
 
-    }, null);
-
-    leadButton.disabled = true;
-    leadButton.textContent = "Calculating your route...";
-
-    try {
-
-        message.textContent =
-            "Preparing directions to " + nearest.location.name + "...";
-
-        await drawSafeRoute(
-            currentPosition.lat,
-            currentPosition.lng,
-            nearest.location.lat,
-            nearest.location.lng
-        );
-
-        message.textContent =
-            "Route prepared to your nearest verified safe location: "
-            + nearest.location.name;
+      await displayRoute(nearest);
 
     } catch (error) {
 
-        message.textContent = error.message;
+      message.textContent =
+        error.message || "Unable to calculate the route.";
 
     } finally {
 
-        leadButton.disabled = false;
-        leadButton.textContent = "🧭 LEAD THE WAY TO NEAREST SAFE AREA";
+      leadButton.disabled = false;
 
     }
 
-});
+  });
 
+  // ==================================================
+  // DISPLAY ROUTE AND DIRECTIONS
+  // ==================================================
 
-  function escapeHTML(value) {
+  async function displayRoute(destination) {
 
-    return String(value).replace(/[&<>"']/g, function (char) {
+    const start = currentPosition;
 
-      return {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;"
+    const routeURL =
+      "https://router.project-osrm.org/route/v1/driving/"
+      + start.lng + "," + start.lat + ";"
+      + destination.lng + "," + destination.lat
+      + "?overview=full&geometries=geojson&steps=true";
 
-      }[char];
+    message.textContent = "Calculating road route...";
+
+    const response = await fetch(routeURL);
+
+    if (!response.ok) {
+      throw new Error("The route service is currently unavailable.");
+    }
+
+    const data = await response.json();
+
+    if (
+      data.code !== "Ok" ||
+      !data.routes ||
+      data.routes.length === 0
+    ) {
+      throw new Error("No road route could be calculated.");
+    }
+
+    const route = data.routes[0];
+
+    // Remove previous route.
+    if (routeLayer) {
+      map.removeLayer(routeLayer);
+    }
+
+    // Draw the new route.
+    routeLayer = L.geoJSON(route.geometry, {
+      style: {
+        color: "#176fce",
+        weight: 5,
+        opacity: 0.85
+      }
+    }).addTo(map);
+
+    map.fitBounds(routeLayer.getBounds(), {
+      padding: [45, 45]
+    });
+
+    // ==================================================
+    // ROUTE INFORMATION
+    // ==================================================
+
+    const instructions =
+      document.getElementById("routeInstructions");
+
+    instructions.replaceChildren();
+
+    const heading = document.createElement("h3");
+    heading.textContent = "Route Instructions";
+
+    const destinationName = document.createElement("p");
+    destinationName.textContent =
+      "Destination: " + destination.name;
+
+    const distance = document.createElement("p");
+    distance.textContent =
+      "Road distance: "
+      + (route.distance / 1000).toFixed(2)
+      + " km";
+
+    const duration = document.createElement("p");
+    duration.textContent =
+      "Estimated travel time: "
+      + Math.ceil(route.duration / 60)
+      + " minutes";
+
+    const notice = document.createElement("p");
+    notice.className = "hint";
+    notice.textContent =
+      "This is an automatically calculated driving route. "
+      + "It is not verified for emergency safety. Follow official instructions.";
+
+    instructions.append(
+      heading,
+      destinationName,
+      distance,
+      duration
+    );
+
+    const stepHeading = document.createElement("h4");
+    stepHeading.textContent = "Step-by-step directions";
+
+    instructions.appendChild(stepHeading);
+
+    const list = document.createElement("ol");
+
+    const legs = route.legs || [];
+
+    legs.forEach(leg => {
+
+      (leg.steps || []).forEach(step => {
+
+        const item = document.createElement("li");
+
+        const instruction =
+          step.maneuver &&
+          step.maneuver.type
+            ? step.maneuver.type.replace(/_/g, " ")
+            : "Continue";
+
+        const modifier =
+          step.maneuver &&
+          step.maneuver.modifier
+            ? " " + step.maneuver.modifier
+            : "";
+
+        item.textContent =
+          instruction +
+          modifier +
+          (step.name ? " onto " + step.name : "");
+
+        list.appendChild(item);
+
+      });
 
     });
 
+    instructions.appendChild(list);
+    instructions.appendChild(notice);
+
+    message.textContent =
+      "Route displayed to " + destination.name + ".";
+
   }
 
-})();
+  // ==================================================
+  // SAFE TEXT DISPLAY
+  // ==================================================
+
+  function escapeHTML(value) {
+
+    return String(value || "").replace(
+      /[&<>"']/g,
+      function (character) {
+
+        const entities = {
+          "&": "&amp;",
+          "<": "&lt;",
+          ">": "&gt;",
+          '"': "&quot;",
+          "'": "&#039;"
+        };
+
+        return entities[character];
+
+      }
+    );
+
+  }
+
+  })();
 
 </script>
 
